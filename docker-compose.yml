@@ -1,0 +1,49 @@
+# Frontend build context expects a lockfile. If you don't have one yet:
+#   cd websocket-app/frontend && npm install
+# to generate package-lock.json. Then build the stack:
+#   docker compose up --build
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: websocket-chat-backend:latest
+    container_name: chat-backend
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      CORS_ORIGINS: "http://localhost,http://localhost:80"
+      DB_PATH: /app/data/chat.db
+      UPLOAD_DIR: /app/data/uploads
+      MAX_HISTORY: "200"
+      MAX_UPLOAD_MB: "10"
+      DEFAULT_ROOMS: "general,random"
+    volumes:
+      - chat-data:/app/data
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://localhost:8000/api/health', timeout=2).status == 200 else sys.exit(1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: websocket-chat-frontend:latest
+    container_name: chat-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+
+volumes:
+  chat-data:
+    name: websocket-chat-data
